@@ -5,6 +5,7 @@ namespace: trip-service-prod
 
 resources:
 - ../../base
+- ingress.yaml
 
 patches:
 # 이미지 및 imagePullPolicy 패치
