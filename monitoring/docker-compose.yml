@@ -7,6 +7,7 @@ networks:
 volumes:
   prometheus_data:
   grafana_data:
+  minio_data:
 
 services:
   # Prometheus 서비스
@@ -117,3 +118,68 @@ services:
       - monitoring
     labels:
       org.label-schema.group: "monitoring"
+
+  # MinIO (S3 호환 Object Storage - Thanos용)
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    ports:
+      - "9000:9000"  # S3 API
+      - "9001:9001"  # Web Console
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password123
+    volumes:
+      - minio_data:/data
+    networks:
+      - monitoring
+    labels:
+      org.label-schema.group: "monitoring"
+
+  # Thanos Query (멀티 클러스터 쿼리 통합)
+  thanos-query:
+    image: quay.io/thanos/thanos:v0.32.5
+    container_name: thanos-query
+    command:
+      - 'query'
+      - '--http-address=0.0.0.0:9090'
+      - '--grpc-address=0.0.0.0:10901'
+      - '--query.replica-label=replica'
+      # 로컬 클러스터 Thanos Sidecar (Kind의 NodePort로 접근)
+      - '--store=host.docker.internal:30901'
+      # EKS 클러스터 Thanos Sidecar (Ingress 또는 NLB로 접근)
+      # - '--store=<EKS_THANOS_SIDECAR_URL>:10901'
+    restart: unless-stopped
+    ports:
+      - "10902:9090"  # Thanos Query UI
+      - "10903:10901" # gRPC
+    networks:
+      - monitoring
+    labels:
+      org.label-schema.group: "monitoring"
+    depends_on:
+      - minio
+
+  # Thanos Store Gateway (장기 메트릭 조회용 - 선택사항)
+  thanos-store:
+    image: quay.io/thanos/thanos:v0.32.5
+    container_name: thanos-store
+    command:
+      - 'store'
+      - '--data-dir=/var/thanos/store'
+      - '--objstore.config-file=/etc/thanos/objstore.yml'
+      - '--http-address=0.0.0.0:10912'
+      - '--grpc-address=0.0.0.0:10901'
+    restart: unless-stopped
+    ports:
+      - "10912:10912"
+    volumes:
+      - ./thanos/objstore.yml:/etc/thanos/objstore.yml:ro
+    networks:
+      - monitoring
+    labels:
+      org.label-schema.group: "monitoring"
+    depends_on:
+      - minio
