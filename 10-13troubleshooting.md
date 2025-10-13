@@ -740,15 +740,40 @@ GitOps Repository: trip-currency-local-gitops
 
 ### 환경별 차이점
 
-| 항목 | 로컬 (prod overlay) | EKS (eks overlay) |
-|------|---------------------|-------------------|
-| Namespace | trip-service-prod | trip-service-prod |
-| Ingress Class | nginx | alb |
-| LoadBalancer | MetalLB | AWS ALB |
-| External IP | 192.168.200.200 | trip-service-alb-***.elb.amazonaws.com |
-| 이미지 저장소 | Docker Hub | AWS ECR |
-| 이미지 형식 | korgosu/service-*:latest | 716773066105.dkr.ecr.***.amazonaws.com/service-*:latest |
-| GitOps | ArgoCD | kubectl apply (또는 ArgoCD) |
+| 항목 | 로컬 클러스터 | EKS 클러스터 |
+|------|--------------|-------------|
+| **Overlay** | `k8s/overlays/prod` | `k8s/overlays/eks` |
+| **Namespace** | trip-service-prod | trip-service-prod |
+| **kubectl Context** | (운영 PC) | eks-prod |
+| **Ingress Class** | nginx | alb |
+| **LoadBalancer** | MetalLB | AWS ALB |
+| **External IP** | 192.168.200.200 | trip-service-alb-1833853365.ap-northeast-2.elb.amazonaws.com |
+| **이미지 저장소** | Docker Hub | AWS ECR (Account: 716773066105) |
+| **이미지 형식** | korgosu/service-*:latest | 716773066105.dkr.ecr.ap-northeast-2.amazonaws.com/service-*:latest |
+| **배포 방식** | ArgoCD (GitOps) | kubectl apply -k overlays/eks |
+| **Health Check 경로** | http://192.168.200.200/health | http://trip-service-alb-***.elb.amazonaws.com/health |
+
+### EKS 클러스터 overlay 사용 확인
+
+```bash
+# 1. 현재 컨텍스트 확인
+$ kubectl config current-context
+eks-prod ✅
+
+# 2. Ingress Class 확인
+$ kubectl get ingress -n trip-service-prod
+NAME                   CLASS   HOSTS   ADDRESS
+trip-service-ingress   alb     *       trip-service-alb-1833853365... ✅
+
+# 3. 이미지 확인 (ECR 사용)
+$ kubectl get deployment service-frontend -n trip-service-prod -o jsonpath='{.spec.template.spec.containers[0].image}'
+716773066105.dkr.ecr.ap-northeast-2.amazonaws.com/service-frontend:latest ✅
+
+$ kubectl get deployment service-currency -n trip-service-prod -o jsonpath='{.spec.template.spec.containers[0].image}'
+716773066105.dkr.ecr.ap-northeast-2.amazonaws.com/service-currency:latest ✅
+```
+
+**결론:** EKS 클러스터는 `overlays/eks` 설정을 정확히 사용하고 있음!
 
 ### 공통 라우팅 규칙
 양쪽 클러스터 모두 동일한 API 경로 사용:
