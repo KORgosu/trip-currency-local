@@ -91,7 +91,7 @@ services:
       - currency-network
 
   kafka:
-    image: bitnami/kafka:3.4
+    image: soldevelo/kafka:3.4
     ports:
       - "9092:9092"
     volumes:
@@ -124,7 +124,7 @@ services:
 
   # Kafka 토픽 초기화 서비스
   kafka-init:
-    image: bitnami/kafka:3.4
+    image: soldevelo/kafka:3.4
     container_name: currency-kafka-init
     depends_on:
       kafka:
